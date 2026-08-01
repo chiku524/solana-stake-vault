@@ -1,10 +1,15 @@
 use anchor_lang::prelude::*;
 use anchor_spl::{
     associated_token::AssociatedToken,
-    token::{self, Mint, Token, TokenAccount, Transfer},
+    token::{self, Mint, MintTo, Token, TokenAccount, Transfer},
 };
 
 declare_id!("Zmh8GPDQi7Vh9xtQqfGtMXtr3oCbk41iKFoMeP7CxN2");
+
+/// Demo faucet: tokens minted per request (100 with 6 decimals).
+pub const FAUCET_AMOUNT: u64 = 100_000_000;
+/// Demo faucet: refuse to top up wallets already holding this much.
+pub const FAUCET_MAX_BALANCE: u64 = 1_000_000_000;
 
 /// Minimal SPL staking vault: bond → unbond (time-locked) → claim.
 /// Mirrors the Bond / Unbond / ClaimUnbond flow from a custom L1 staking design.
@@ -28,6 +33,36 @@ pub mod stake_vault {
             pool.mint,
             pool.unbond_delay_slots
         );
+        Ok(())
+    }
+
+    /// Mints demo tokens to the caller so anyone can try the staking flow.
+    /// Only works while the pool PDA holds the mint authority (devnet demo).
+    pub fn faucet(ctx: Context<Faucet>) -> Result<()> {
+        require!(
+            ctx.accounts.recipient_token.amount < FAUCET_MAX_BALANCE,
+            StakeError::FaucetLimitReached
+        );
+
+        let mint_key = ctx.accounts.pool.mint;
+        let seeds = &[b"pool".as_ref(), mint_key.as_ref(), &[ctx.accounts.pool.bump]];
+        let signer = &[&seeds[..]];
+
+        let cpi_accounts = MintTo {
+            mint: ctx.accounts.mint.to_account_info(),
+            to: ctx.accounts.recipient_token.to_account_info(),
+            authority: ctx.accounts.pool.to_account_info(),
+        };
+        token::mint_to(
+            CpiContext::new_with_signer(
+                ctx.accounts.token_program.to_account_info(),
+                cpi_accounts,
+                signer,
+            ),
+            FAUCET_AMOUNT,
+        )?;
+
+        msg!("Faucet minted {} to {}", FAUCET_AMOUNT, ctx.accounts.recipient.key());
         Ok(())
     }
 
@@ -201,6 +236,34 @@ pub struct InitializePool<'info> {
 }
 
 #[derive(Accounts)]
+pub struct Faucet<'info> {
+    #[account(mut)]
+    pub recipient: Signer<'info>,
+
+    #[account(
+        seeds = [b"pool", pool.mint.as_ref()],
+        bump = pool.bump,
+        has_one = mint
+    )]
+    pub pool: Account<'info, StakePool>,
+
+    #[account(mut)]
+    pub mint: Account<'info, Mint>,
+
+    #[account(
+        init_if_needed,
+        payer = recipient,
+        associated_token::mint = mint,
+        associated_token::authority = recipient
+    )]
+    pub recipient_token: Account<'info, TokenAccount>,
+
+    pub system_program: Program<'info, System>,
+    pub token_program: Program<'info, Token>,
+    pub associated_token_program: Program<'info, AssociatedToken>,
+}
+
+#[derive(Accounts)]
 pub struct Bond<'info> {
     #[account(mut)]
     pub owner: Signer<'info>,
@@ -322,6 +385,8 @@ pub enum StakeError {
     UnbondNotReady,
     #[msg("Unauthorized")]
     Unauthorized,
+    #[msg("Faucet limit reached — you already hold enough demo tokens")]
+    FaucetLimitReached,
     #[msg("Arithmetic overflow")]
     Overflow,
 }

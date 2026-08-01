@@ -8,6 +8,7 @@ Lifecycle mirrors production staking designs:
 2. `bond` — lock SPL tokens into the vault  
 3. `unbond` — start a slot-based unlock timer  
 4. `claim_unbond` — withdraw after the delay  
+5. `faucet` — mint demo tokens via the pool PDA (devnet demo only)  
 
 **Live demo:** [solana-stake-vault.vercel.app](https://solana-stake-vault.vercel.app)
 
@@ -19,7 +20,16 @@ Lifecycle mirrors production staking designs:
 | Demo mint | `4n7pPGJcCtTaqk3UExCrJVbn4CGq7MweoCahoWzfhXhn` |
 | Pool PDA | `7vwZN9HMKtAtdVdnqMVtxpKHRZZmz9LwgapMjAUNLAyJ` |
 
-Connect Phantom/Solflare on **devnet**. Demo SPL tokens were minted to the deploy wallet; mint more with the mint authority (or re-run `yarn ts-node scripts/deploy-devnet.ts` for a fresh pool).
+Connect Phantom/Solflare on **devnet**, hit **Get demo tokens**, then bond.
+
+Staking uses a **demo SPL token**, not SOL — you only need a little devnet SOL for transaction fees. The **Get demo tokens** button calls `/api/faucet`, which mints 100 demo tokens (capped at 1,000 per wallet) using a dedicated mint-authority keypair held in the server-only `FAUCET_SECRET_KEY` env var.
+
+The program also ships an on-chain `faucet` instruction that mints via the pool PDA (no server secret needed). To switch to it, deploy the current build and hand the mint authority to the pool PDA:
+
+```bash
+anchor deploy --provider.cluster devnet
+STAKE_MINT=<mint> STAKE_PROGRAM_ID=<program> yarn ts-node scripts/enable-faucet.ts
+```
 
 ## Layout
 

@@ -3,13 +3,13 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { AnchorProvider, BN } from "@coral-xyz/anchor";
 import { useConnection, useWallet } from "@solana/wallet-adapter-react";
-import { WalletMultiButton } from "@solana/wallet-adapter-react-ui";
+import { ConnectWallet } from "./ConnectWallet";
 import {
   createAssociatedTokenAccountInstruction,
   getAccount,
   getAssociatedTokenAddressSync,
 } from "@solana/spl-token";
-import { PublicKey, Transaction } from "@solana/web3.js";
+import { LAMPORTS_PER_SOL, PublicKey, Transaction } from "@solana/web3.js";
 import {
   DECIMALS,
   getMint,
@@ -35,6 +35,16 @@ function uiAmount(raw: BN | number | bigint, decimals = DECIMALS): string {
   });
 }
 
+const readOnlyWallet = {
+  publicKey: PublicKey.default,
+  signTransaction: async () => {
+    throw new Error("Read-only");
+  },
+  signAllTransactions: async () => {
+    throw new Error("Read-only");
+  },
+} as never;
+
 function toRaw(amount: string): BN {
   const cleaned = amount.trim();
   if (!cleaned || Number.isNaN(Number(cleaned))) {
@@ -52,6 +62,7 @@ export function StakePanel() {
   const [pool, setPool] = useState<StakePoolAccount | null>(null);
   const [stake, setStake] = useState<StakeAccountData | null>(null);
   const [tokenBalance, setTokenBalance] = useState<bigint>(0n);
+  const [solBalance, setSolBalance] = useState<number | null>(null);
   const [slot, setSlot] = useState<number>(0);
   const [status, setStatus] = useState<string>("");
   const [busy, setBusy] = useState(false);
@@ -67,17 +78,39 @@ export function StakePanel() {
     });
   }, [connection, wallet]);
 
+  // Read-only provider so pool stats render before a wallet connects.
+  const readProvider = useMemo(
+    () =>
+      new AnchorProvider(connection, readOnlyWallet, {
+        commitment: "confirmed",
+      }),
+    [connection]
+  );
+
   const refresh = useCallback(async () => {
-    if (!provider || !wallet.publicKey || !configured || !mint) return;
-    const program = getProgram(provider);
-    const [poolAcc, stakeAcc, currentSlot] = await Promise.all([
+    if (!configured || !mint) return;
+    const program = getProgram(provider ?? readProvider);
+
+    const [poolAcc, currentSlot] = await Promise.all([
       fetchPool(connection, program),
-      fetchStake(connection, program, wallet.publicKey),
       connection.getSlot("confirmed"),
     ]);
     setPool(poolAcc);
-    setStake(stakeAcc);
     setSlot(currentSlot);
+
+    if (!wallet.publicKey) {
+      setStake(null);
+      setSolBalance(null);
+      setTokenBalance(0n);
+      return;
+    }
+
+    const [stakeAcc, lamports] = await Promise.all([
+      fetchStake(connection, program, wallet.publicKey),
+      connection.getBalance(wallet.publicKey),
+    ]);
+    setStake(stakeAcc);
+    setSolBalance(lamports / LAMPORTS_PER_SOL);
 
     try {
       const ata = getAssociatedTokenAddressSync(mint, wallet.publicKey);
@@ -86,7 +119,7 @@ export function StakePanel() {
     } catch {
       setTokenBalance(0n);
     }
-  }, [configured, connection, mint, provider, wallet.publicKey]);
+  }, [configured, connection, mint, provider, readProvider, wallet.publicKey]);
 
   useEffect(() => {
     refresh().catch(console.error);
@@ -164,7 +197,7 @@ yarn ts-node scripts/deploy-devnet.ts`}</pre>
             Anchor.
           </p>
         </div>
-        <WalletMultiButton />
+        <ConnectWallet />
       </header>
 
       <dl className="stats">
@@ -181,16 +214,37 @@ yarn ts-node scripts/deploy-devnet.ts`}</pre>
           <dd>{stake ? uiAmount(stake.unbondingAmount) : "0"}</dd>
         </div>
         <div>
-          <dt>Wallet balance</dt>
+          <dt>Your demo tokens</dt>
           <dd>{uiAmount(tokenBalance)}</dd>
         </div>
       </dl>
+
+      {wallet.publicKey && (
+        <p className="wallet-line">
+          <span>
+            {wallet.publicKey.toBase58().slice(0, 4)}…
+            {wallet.publicKey.toBase58().slice(-4)}
+          </span>
+          <span>
+            {solBalance === null
+              ? "· loading SOL"
+              : `· ${solBalance.toFixed(3)} SOL`}
+          </span>
+        </p>
+      )}
 
       {stake && stake.unbondingAmount.gt(new BN(0)) && (
         <p className="notice">
           {canClaim
             ? "Unbond delay elapsed — you can claim."
             : `Unbond unlocks in ~${slotsRemaining} slots.`}
+        </p>
+      )}
+
+      {wallet.publicKey && tokenBalance === 0n && (
+        <p className="notice">
+          Staking uses a demo SPL token (not SOL). Grab some free tokens below to
+          try bonding.
         </p>
       )}
 
@@ -254,6 +308,32 @@ yarn ts-node scripts/deploy-devnet.ts`}</pre>
             }
           >
             Claim
+          </button>
+          <button
+            className="ghost"
+            disabled={busy || !wallet.publicKey}
+            onClick={() =>
+              run(async () => {
+                if (!wallet.publicKey) throw new Error("Connect wallet");
+                const res = await fetch("/api/faucet", {
+                  method: "POST",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({
+                    recipient: wallet.publicKey.toBase58(),
+                  }),
+                });
+                const data = (await res.json()) as {
+                  signature?: string;
+                  error?: string;
+                };
+                if (!res.ok || !data.signature) {
+                  throw new Error(data.error || "Faucet request failed");
+                }
+                return data.signature;
+              }, "Requesting demo tokens")
+            }
+          >
+            Get demo tokens
           </button>
         </div>
       </div>

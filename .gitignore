@@ -17,3 +17,4 @@ web/.env.local
 .vercel
 web/.vercel
 yarn-error.log
+keys/faucet-authority.json
