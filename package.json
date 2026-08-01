@@ -1,0 +1,31 @@
+{
+  "name": "solana-stake-vault",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "build:program": "anchor build",
+    "build:program:docker": "bash scripts/docker-build.sh",
+    "test": "anchor test",
+    "deploy:devnet": "anchor deploy --provider.cluster devnet",
+    "setup:devnet": "ts-node scripts/deploy-devnet.ts",
+    "lint": "prettier --check \"tests/**/*.ts\" \"scripts/**/*.ts\"",
+    "format": "prettier --write \"tests/**/*.ts\" \"scripts/**/*.ts\""
+  },
+  "dependencies": {
+    "@coral-xyz/anchor": "^0.31.1",
+    "@solana/spl-token": "^0.4.9",
+    "@solana/web3.js": "^1.95.4"
+  },
+  "devDependencies": {
+    "@types/bn.js": "^5.1.6",
+    "@types/chai": "^4.3.20",
+    "@types/mocha": "^10.0.10",
+    "@types/node": "^22.10.2",
+    "chai": "^4.5.0",
+    "mocha": "^10.8.2",
+    "prettier": "^3.4.2",
+    "ts-mocha": "^10.0.0",
+    "ts-node": "^10.9.2",
+    "typescript": "^5.7.2"
+  }
+}

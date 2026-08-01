@@ -1,0 +1,21 @@
+FROM ubuntu:24.04
+
+ENV DEBIAN_FRONTEND=noninteractive
+RUN apt-get update && apt-get install -y \
+    curl ca-certificates build-essential pkg-config libudev-dev \
+    git python3 clang cmake \
+    && rm -rf /var/lib/apt/lists/*
+
+# Rust 1.79 for compiling Anchor CLI; 1.85 available for host tooling
+RUN curl https://sh.rustup.rs -sSf | sh -s -- -y --default-toolchain 1.79.0 \
+    && /root/.cargo/bin/rustup install 1.85.0
+ENV PATH="/root/.cargo/bin:${PATH}"
+
+# Agave 3.1 — platform-tools v1.52 (Cargo 1.89) understands edition2024 crates
+RUN sh -c "$(curl -sSfL https://release.anza.xyz/v3.1.13/install)"
+ENV PATH="/root/.local/share/solana/install/active_release/bin:${PATH}"
+
+RUN cargo +1.79.0 install --git https://github.com/coral-xyz/anchor --tag v0.31.1 anchor-cli --locked
+
+WORKDIR /workdir
+CMD ["anchor", "build"]

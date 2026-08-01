@@ -1,0 +1,9 @@
+.anchor
+target
+node_modules
+web/.next
+web/node_modules
+dist
+Cargo.lock
+yarn.lock
+package-lock.json
