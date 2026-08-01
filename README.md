@@ -9,13 +9,17 @@ Lifecycle mirrors production staking designs:
 3. `unbond` — start a slot-based unlock timer  
 4. `claim_unbond` — withdraw after the delay  
 
-**Live on Solana devnet**
+**Live demo:** [solana-stake-vault.vercel.app](https://solana-stake-vault.vercel.app)
+
+**On Solana devnet**
 
 | | |
 |---|---|
 | Program | [`Zmh8GPDQi7Vh9xtQqfGtMXtr3oCbk41iKFoMeP7CxN2`](https://explorer.solana.com/address/Zmh8GPDQi7Vh9xtQqfGtMXtr3oCbk41iKFoMeP7CxN2?cluster=devnet) |
 | Demo mint | `4n7pPGJcCtTaqk3UExCrJVbn4CGq7MweoCahoWzfhXhn` |
 | Pool PDA | `7vwZN9HMKtAtdVdnqMVtxpKHRZZmz9LwgapMjAUNLAyJ` |
+
+Connect Phantom/Solflare on **devnet**. Demo SPL tokens were minted to the deploy wallet; mint more with the mint authority (or re-run `yarn ts-node scripts/deploy-devnet.ts` for a fresh pool).
 
 ## Layout
 
